@@ -1,0 +1,42 @@
+name: new-page-monitor-sites
+
+on:
+  schedule:
+    - cron: "37 7 * * *"   # daily at 07:37 UTC, not at :00, when GitHub is busiest
+  workflow_dispatch:
+
+permissions:
+  contents: write           # lets the job commit the page lists to the repo
+
+concurrency:
+  group: new-page-monitor   # shared with monitor.yml, so pushes never race
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d   # v10.4.0, setup-uv has no @v10 tag
+      - name: Run monitor.py once per site, each in its own folder
+        env:
+          DECODO_API_KEY: ${{ secrets.DECODO_API_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          failed=0
+          while read -r url; do
+            dir="sites/$(echo "$url" | sed -E 's#^https?://##; s#[^A-Za-z0-9]+#-#g; s#-+$##')"
+            mkdir -p "$dir"
+            echo "::group::$url"
+            (cd "$dir" && SITE_URL="$url" uv run ../../monitor.py) || { failed=1; echo "::warning::$url failed, its saved list was kept"; }
+            echo "::endgroup::"
+          done < <(sed -E '/^[[:space:]]*(#|$)/d' sites.txt)
+          exit "$failed"
+      - name: Commit the page lists if they changed
+        if: always()          # keep the other sites' lists when one site fails
+        run: |
+          [ -d sites ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites
+          git diff --cached --quiet || { git commit -m "Update page lists"; git push; }

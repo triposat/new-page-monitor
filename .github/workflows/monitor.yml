@@ -1,0 +1,31 @@
+name: new-page-monitor
+
+on:
+  schedule:
+    - cron: "17 7 * * *"   # daily at 07:17 UTC, not at :00, when GitHub is busiest
+  workflow_dispatch:
+
+permissions:
+  contents: write           # lets the job commit state.json to the repo
+
+concurrency:
+  group: new-page-monitor   # never two runs editing state.json at the same time
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d   # v10.4.0, setup-uv has no @v10 tag
+      - run: uv run monitor.py   # installs the dependencies listed at the top of the script
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          DECODO_API_KEY: ${{ secrets.DECODO_API_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      - name: Commit the page list if it changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          git diff --cached --quiet || { git commit -m "Update page list"; git push; }

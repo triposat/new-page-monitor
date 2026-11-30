@@ -1,0 +1,4 @@
+# One listing page per line, for the new-page-monitor-sites workflow.
+# Lines that start with # are ignored. Each site keeps its own sites/<name>/state.json.
+# https://example.com/changelog
+# https://docs.example.com/blog
